@@ -13,6 +13,7 @@ timing.txt
 output.staging/
 output.old/
 *.lock
+run.out
 
 # Local settings and secrets
 .env
