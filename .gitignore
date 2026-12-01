@@ -12,6 +12,7 @@ all_firewalls.txt
 timing.txt
 output.staging/
 output.old/
+*.lock
 
 # Local settings and secrets
 .env

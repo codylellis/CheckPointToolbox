@@ -8,6 +8,7 @@ scale. Each tool lives in its own folder with its own README.
 | [bulk](bulk/) | Run a command, or copy and start a file, on every gateway of an MDS or SMS in parallel over CPRID, with JSON / HTML / PDF reports and a summary email |
 | [inventory](inventory/) | Read-only inventory of an MDS or SMS: gateways, management servers, hardware / versions / Jumbo, threat blades, topology, network groups, objects and VPN communities, as JSON / CSV, Prometheus targets, network feeds, a PDF and a summary email |
 | [password](password/) | Rotate the admin, expert and GRUB passwords on every gateway (full Gaia and SMB) with bulk, and check them, either by logging in or by comparing against each gateway's stored hashes |
+| [rename](rename/) | Rename gateways and cluster members from a CSV (Gaia hostname, object name, SIC name and IKE certificate) without interrupting traffic: preview by default, SIC reset with only CPD restarted, cluster members one at a time, policy install, a report and a summary email |
 
 All tools run on the management server (or the gateway) in expert mode, use only what
 ships with Gaia (bash and the Python standard library), and include unit tests that run
