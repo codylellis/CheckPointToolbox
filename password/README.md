@@ -1,23 +1,21 @@
 # password
 
 Rotate and check the **admin** (clish / SSH login) and **expert** passwords on Check Point
-gateways and management servers. These tools work on full Gaia and on Gaia Embedded / Spark
+gateways and management servers. They work on full Gaia and on Gaia Embedded / Spark
 SMB appliances, and can be pushed to every gateway at once with [bulk](../bulk/).
 
 | Script | What it does | Runs on |
 |---|---|---|
 | [update_password.sh](update_password.sh) | Sets admin, expert and (full Gaia) GRUB passwords to one new value | each box, by hand or with `bulk -mv -ex` |
 | [check_password.sh](check_password.sh) | Logs in to localhost over SSH as admin, then enters expert, and reports which password works | the box being checked |
-| [bulk_check_password.sh](bulk_check_password.sh) | Compares the password with the stored hashes on every gateway, with no login | the management server, through bulk |
 
 > **update_password.sh changes passwords.** Try it on one lab gateway first, and keep a
-> console or an open expert session on the box until `check_password.sh` (or
-> `bulk_check_password.sh`) says the new password works.
+> console or an open expert session on the box until `check_password.sh` says the new
+> password works.
 
 ## Requirements
 
-- Expert mode on the box (`update_password.sh`, `check_password.sh`) or on the MDS / SMS
-  (`bulk_check_password.sh`).
+- Expert mode on the box.
 - For fleet-wide use: [bulk](../bulk/) installed on the management server, and CPRID
   (TCP 18208) to the gateways.
 - Developed and tested on R82.10. The SMB paths follow Gaia Embedded / Spark.
@@ -57,7 +55,7 @@ rm /home/admin/update_password.sh       # the local copy is not deleted for you
 log on each gateway, `/tmp/update_password.log`. The log shows the platform, each step's
 return code, and the hash lengths, but never the password or a hash. The script ignores
 `SIGHUP`, so it finishes even if the CPRID session ends first. Then check the result with
-`bulk_check_password.sh`.
+`check_password.sh` on the box.
 
 **On one box, by hand:** copy the edited script over and run `./update_password.sh`, then
 `cat /tmp/update_password.log`.
@@ -99,60 +97,13 @@ proves that the expert shell was reached. Each run is a real login, so it shows 
 `/var/log/secure` and counts toward any lockout policy. The script deletes itself when it
 finishes.
 
-## bulk_check_password.sh
-
-Checks every gateway at once, without logging in. Each gateway hashes the password with the
-salt of its own stored hash and compares the two:
-
-```bash
-cd /home/admin
-./bulk_check_password.sh -m all                     # prompts for the password, no echo
-./bulk_check_password.sh -m 10.1.1.10               # one domain
-printf %s 'the password' | ./bulk_check_password.sh -m all
-BULK=/opt/tools/bulk/bulk.py ./bulk_check_password.sh -m all
-```
-
-All arguments are passed to `bulk.py`, which defaults to `/home/admin/bulk/bulk.py` (set
-`BULK` to change it). The wrapper adds `-ne -nu` and the `-c` command. Each gateway's
-output in bulk's report is:
-
-```text
-CLISH: OK      EXPERT: OK
-```
-
-| Result | Meaning |
-|---|---|
-| `OK` | The password matches the stored hash |
-| `FAIL` | It does not (or see the SMB note below) |
-| `NO_HASH` | No stored hash was found |
-
-| Hash | Full Gaia | SMB |
-|---|---|---|
-| Admin | `/etc/shadow` | `/etc/shadow` |
-| Expert | `expertpwd` in `/config/active` | `/pfrm2.0/config1/expert_pass_` |
-| Compared with | `python3` `crypt` | `cpopenssl passwd` (SMB has no Python) |
-
-On SMB, `cpopenssl passwd` cannot read a `$6$rounds=...` hash, so an admin hash in that
-format shows `FAIL` there even when the password is right. Confirm such a box with
-`check_password.sh`.
-
-**About the password in the command:** `cprid_util rexec` mangles double quotes and does not
-expand `$VAR`, so the password is sent base64 encoded inside the command (`B=...`). Base64
-is not encryption. The command is kept in bulk's run folder (`run.log`, `output/`, mode 0700
-on the management server), so the wrapper always turns mail and upload off. Delete the run
-folder afterwards if that matters in your environment.
-
 ## Tests
 
-The tests run the real scripts with bash, with `clish`, `cpopenssl`, `ssh`, `bulk.py` and
-the other Check Point commands replaced by stubs, so they run on any workstation with
+The tests run the real scripts with bash, with `clish`, `cpopenssl`, `ssh` and the other
+Check Point commands replaced by stubs, so they run on any workstation with
 Python 3.7+ and bash (Git Bash on Windows):
 
 ```bash
 cd password
 python -m unittest discover -s tests -v
 ```
-
-The full-Gaia (`python3` `crypt`) branch of the gateway check runs only where `python3` still
-has the `crypt` module (Python 3.12 and earlier, as on Gaia). Elsewhere it is skipped. The
-SMB (`cpopenssl`) branch runs wherever `openssl` is installed.

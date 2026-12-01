@@ -1,14 +1,13 @@
 """Tests for the password scripts.
 
-They run the real scripts with bash, with clish, cpopenssl, ssh, bulk.py and the other
-Check Point commands replaced by small stubs on PATH, so they need only Python 3.7+ and
+They run the real scripts with bash, with clish, cpopenssl, ssh and the other Check
+Point commands replaced by small stubs on PATH, so they need only Python 3.7+ and
 bash (Git Bash works on Windows; set BASH to pick a specific bash).
 
     cd password
     python -m unittest discover -s tests -v
 """
 
-import base64
 import os
 import re
 import shutil
@@ -19,7 +18,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SCRIPTS = ['update_password.sh', 'check_password.sh', 'bulk_check_password.sh']
+SCRIPTS = ['update_password.sh', 'check_password.sh']
 BASH = os.environ.get('BASH_BIN') or shutil.which('bash')
 PASSWORD = "n3w P@ss'w\"o$rd!"
 
@@ -252,113 +251,6 @@ class TestCheckPassword(ScriptCase):
         out = self.run_bash([bash_path(self.script())], env={'FAKE_SSH': 'denied'})
         self.assertEqual(out.returncode, 1)
         self.assertEqual(out.stdout, 'CLISH:  FAIL\n')
-
-
-class TestBulkCheckPassword(ScriptCase):
-
-    def setUp(self):
-        super().setUp()
-        self.bulk = os.path.join(self.tmp, 'bulk.py')
-        # a fake bulk.py that prints each argument on its own line, NUL separated
-        write(self.bulk, '#!/bin/bash\nprintf "%s\\0" "$@"\n')
-        self.script = bash_path(os.path.join(ROOT, 'bulk_check_password.sh'))
-
-    def run_wrapper(self, args, password=PASSWORD):
-        return self.run_bash([self.script] + args, stdin=password + '\n',
-                             env={'BULK': bash_path(self.bulk)})
-
-    def test_builds_bulk_command(self):
-        out = self.run_wrapper(['-m', 'all', '-i', '/x/inventory.json'])
-        self.assertEqual(out.returncode, 0, out.stderr)
-        argv = out.stdout.split('\0')[:-1]
-        self.assertEqual(argv[:7], ['-m', 'all', '-i', '/x/inventory.json', '-ne', '-nu', '-c'])
-        command = argv[7]
-        m = re.match(r'B=([A-Za-z0-9+/=]+); ', command)
-        self.assertTrue(m, command[:40])
-        self.assertEqual(base64.b64decode(m.group(1)).decode(), PASSWORD)
-        self.assertNotIn('"', command, 'cprid_util rexec mangles double quotes')
-        self.assertNotIn('\n', command)
-        self.assertNotIn(PASSWORD, command)
-        self.assertTrue(command.endswith('echo ${x%%:*}: $r; done'))
-
-    def test_long_password_is_not_wrapped(self):
-        out = self.run_wrapper(['-m', 'all'], password='x' * 200)
-        command = out.stdout.split('\0')[5]
-        b64 = re.match(r'B=(\S+); ', command).group(1)
-        self.assertEqual(base64.b64decode(b64).decode(), 'x' * 200)
-
-    def test_empty_password(self):
-        out = self.run_wrapper(['-m', 'all'], password='')
-        self.assertEqual(out.returncode, 1)
-        self.assertEqual(out.stdout, '')
-
-    def test_missing_bulk(self):
-        out = self.run_bash([self.script, '-m', 'all'], stdin='pw\n',
-                            env={'BULK': bash_path(os.path.join(self.tmp, 'nope.py'))})
-        self.assertEqual(out.returncode, 1)
-        self.assertIn('set BULK=', out.stderr)
-
-    def test_help(self):
-        out = self.run_bash([self.script])
-        self.assertEqual(out.returncode, 0)
-        self.assertIn('Output per gateway', out.stdout)
-
-
-@unittest.skipUnless(BASH, 'bash not found')
-class TestGatewayCheck(ScriptCase):
-    """The command bulk runs on each gateway, pointed at temp hash files.
-
-    The cpopenssl branch (SMB) runs with a cpopenssl stub over openssl, the python3 crypt
-    branch (full Gaia) only where python3 still has the crypt module (removed in 3.13).
-    """
-
-    def setUp(self):
-        super().setUp()
-        text = read('bulk_check_password.sh')
-        self.check = re.search(r"<<'CHECK_EOF'\n(.*)\nCHECK_EOF", text, re.S).group(1)
-        self.shadow = os.path.join(self.tmp, 'shadow')
-        self.active = os.path.join(self.tmp, 'active')
-
-    def openssl_hash(self, password, salt):
-        out = subprocess.run(['openssl', 'passwd', '-6', '-salt', salt, '-stdin'],
-                             input=password, capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        return out.stdout.strip()
-
-    def run_check(self, password, admin_hash, expert_hash, python):
-        write(self.shadow, f'root:x:0:\nadmin:{admin_hash}:19000:0:99999:7:::\n', 0o600)
-        write(self.active, f'expertpwd:PWD:{expert_hash}\n' if expert_hash else '', 0o600)
-        cmd = (self.check.replace('/etc/shadow', bash_path(self.shadow))
-                         .replace('/config/active', bash_path(self.active))
-                         .replace('/pfrm2.0', bash_path(os.path.join(self.tmp, 'nosmb'))))
-        if not python:
-            cmd = cmd.replace('command -v python3', 'command -v no_python3_here')
-        b64 = base64.b64encode(password.encode()).decode()
-        return self.run_bash(['-c', f'B={b64}; {cmd}'])
-
-    @unittest.skipUnless(shutil.which('openssl'), 'openssl not found')
-    def test_cpopenssl_branch(self):
-        self.stub('cpopenssl', 'exec openssl "$@"')
-        good = self.openssl_hash(PASSWORD, 'saltA')
-        other = self.openssl_hash('something else', 'saltB')
-        out = self.run_check(PASSWORD, good, other, python=False)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout, 'CLISH: OK\nEXPERT: FAIL\n')
-        out = self.run_check(PASSWORD, other, '', python=False)
-        self.assertEqual(out.stdout, 'CLISH: FAIL\nEXPERT: NO_HASH\n')
-
-    @unittest.skipUnless(shutil.which('openssl'), 'openssl not found')
-    def test_python_branch(self):
-        probe = subprocess.run(['python3', '-c', 'import crypt'], capture_output=True)
-        if probe.returncode != 0:
-            self.skipTest('python3 has no crypt module')
-        good = self.openssl_hash(PASSWORD, 'saltA')
-        rounds = subprocess.run(['python3', '-W', 'ignore', '-c',
-                                 'import crypt,sys;print(crypt.crypt(sys.argv[1],"$6$rounds=6000$saltC"))',
-                                 PASSWORD], capture_output=True, text=True).stdout.strip()
-        out = self.run_check(PASSWORD, rounds, good, python=True)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout, 'CLISH: OK\nEXPERT: OK\n')
 
 
 if __name__ == '__main__':
