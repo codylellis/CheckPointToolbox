@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+
+# Run artifacts written next to each tool
+runs/
+output/
+log.log
+inventory*.json
+
+# Local settings and secrets
+.env
+*.local.py
