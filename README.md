@@ -5,6 +5,7 @@ scale. Each tool lives in its own folder with its own README.
 
 | Tool | What it does |
 |---|---|
+| [admin_audit](admin_audit/) | Find Management administrators with no SmartConsole or API login in N days from the audit logs, report them, and optionally warn them by email and delete them after repeated scheduled audits, with CSV / JSON / HTML reports, a summary email and optional upload |
 | [bulk](bulk/) | Run a command, or copy and start a file, on every gateway of an MDS or SMS in parallel over CPRID, with JSON / HTML / PDF reports and a summary email |
 | [inventory](inventory/) | Read-only inventory of an MDS or SMS: gateways, management servers, hardware / versions / Jumbo, threat blades, topology, network groups, objects and VPN communities, as JSON / CSV, Prometheus targets, network feeds, a PDF and a summary email |
 | [ike_expire](ike_expire/) | Read-only report of every Internal CA's valid IKE (VPN) certificates and when they expire, as a filterable HTML page, CSV and PDF, with a summary email and optional upload |

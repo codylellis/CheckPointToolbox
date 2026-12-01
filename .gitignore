@@ -14,6 +14,9 @@ output.staging/
 output.old/
 *.lock
 run.out
+state.json
+state.json.tmp
+deleted.log
 
 # Local settings and secrets
 .env
