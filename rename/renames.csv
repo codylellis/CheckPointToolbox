@@ -1,0 +1,14 @@
+# Local CSV input for rename.py (used automatically when -f/--file is omitted).
+# Blank lines and lines starting with '#' are ignored.
+#
+# Supported header formats (case-insensitive, any column order):
+#   1) Current Name,New Name             (looks up object by current name; sets hostname + object/SIC name)
+#   2) IP Address,New Name               (looks up object by IP; sets hostname + object/SIC name)
+#   3) IP Address,Gaia Name,SIC Name     (looks up object by IP; separate Gaia hostname & object/SIC name)
+#
+# Example (uncomment and edit for your run):
+# Current Name,New Name
+# GW-1,GW-1-complete
+# CXL-1,CXL-1-complete
+# CXL-1-1,CXL-1-1-complete
+# CXL-1-2,CXL-1-2-complete
