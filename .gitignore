@@ -17,6 +17,7 @@ run.out
 state.json
 state.json.tmp
 deleted.log
+mds_job/
 
 # Local settings and secrets
 .env
